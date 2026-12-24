@@ -1,11 +1,13 @@
 // Smoke test: loads every route in headless Chrome, records console/page errors,
 // failed requests, horizontal overflow, and captures desktop/mobile screenshots.
 import { existsSync, mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const CHROME = process.env.CHROME_PATH ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const BASE = process.env.BASE_URL ?? 'http://localhost:4173'
-const OUT = new URL('../screenshots/', import.meta.url).pathname.replace(/^\//, '')
+const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'screenshots') + path.sep
 
 const ROUTES = [
   { path: '/', name: 'home' },

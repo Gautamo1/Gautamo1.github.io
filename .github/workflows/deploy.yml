@@ -44,8 +44,55 @@ jobs:
         with:
           path: ./dist
 
-  deploy:
+  smoke:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Start preview server
+        run: |
+          npx vite preview --port 4173 --strictPort > preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:4173 -o /dev/null; then
+              echo "Preview server is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Preview server did not become ready in time" >&2
+          cat preview.log >&2 || true
+          exit 1
+
+      - name: Run headless smoke test
+        run: node scripts/smoke.mjs
+        env:
+          BASE_URL: http://localhost:4173
+          CHROME_PATH: /usr/bin/google-chrome
+
+      - name: Upload smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots
+          path: screenshots/
+          if-no-files-found: ignore
+
+  deploy:
+    needs: [build, smoke]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
