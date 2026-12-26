@@ -52,6 +52,79 @@ export interface Project {
 
 export const projects: Project[] = [
   {
+    slug: 'hackrx6',
+    title: 'HackRx6.0',
+    tagline: 'Document question answering over PDF, DOCX and EML with Gemini, FAISS and PostgreSQL.',
+    problem:
+      'Policy, insurance and HR documents are long and specific to each request. A general chatbot cannot reliably answer from one particular document, and rebuilding the same index for identical content wastes work. HackRx6.0 takes a document URL and up to 50 questions and answers from retrieved passages instead of the whole file.',
+    year: '2025',
+    role: 'Solo project — FastAPI service, retrieval pipeline, download guards, tests.',
+    stack: ['Python', 'FastAPI', 'PostgreSQL', 'FAISS', 'Gemini API', 'pdfplumber', 'mammoth', 'pytest'],
+    capabilities: [
+      'Bearer authentication with constant-time comparison and fail-closed missing-key handling',
+      'Per-token sliding-window rate limit returning HTTP 429 with Retry-After',
+      'SSRF-guarded downloads with per-hop checks, size limits and magic-byte validation',
+      'SHA-256 document cache in PostgreSQL using FAISS-native bytes and JSONB chunks',
+      'Concurrent Gemini embeddings, FAISS top-k retrieval and optional CrossEncoder reranking',
+    ],
+    github: 'https://github.com/Gautamo1/HackRx6.0',
+    demo: null,
+    image: null,
+    imageAlt: '',
+    diagram: {
+      nodes: [
+        { id: 'client', label: 'API client', sub: 'POST + Bearer token', kind: 'client', col: 0, row: 0 },
+        { id: 'api', label: 'FastAPI', sub: 'auth + rate limit', kind: 'api', col: 1, row: 0 },
+        { id: 'download', label: 'URL guard + download', sub: 'SSRF, size, file type', kind: 'gate', col: 2, row: 0 },
+        { id: 'parse', label: 'Parser + chunker', sub: 'PDF / DOCX / EML', kind: 'tool', col: 3, row: 0 },
+        { id: 'retrieve', label: 'Embed + FAISS', sub: 'Gemini + IndexFlatL2', kind: 'model', col: 4, row: 0 },
+        { id: 'db', label: 'PostgreSQL', sub: 'FAISS bytes + JSON chunks', kind: 'data', col: 3, row: 1 },
+        { id: 'llm', label: 'Gemini 2.5 Flash', sub: 'answers from top chunks', kind: 'model', col: 4, row: 1 },
+      ],
+      edges: [
+        { from: 'client', to: 'api', label: 'POST' },
+        { from: 'api', to: 'download', label: 'document URL' },
+        { from: 'download', to: 'parse', label: 'temp file' },
+        { from: 'parse', to: 'retrieve', label: 'chunks' },
+        { from: 'parse', to: 'db', label: 'SHA-256 cache' },
+        { from: 'retrieve', to: 'db', label: 'persist index', back: true },
+        { from: 'retrieve', to: 'llm', label: 'top chunks' },
+      ],
+    },
+    featured: 1,
+    case: {
+      motivation:
+        'A document Q&A system has to solve two separate problems: find the passages that actually answer each question, and produce a short answer grounded in those passages. HackRx6.0 was built for HackRx 2025 as a single-document API. It also has to accept an arbitrary URL safely, cache repeated work, and fail clearly when the document or the configuration is bad.',
+      solution:
+        'One FastAPI endpoint, `POST /hackrx/run`, accepts a public PDF, DOCX or EML URL and 1–50 questions. The service authenticates the request, downloads and validates the file, extracts and chunks its text, embeds the chunks with Gemini and builds a FAISS index. The index and chunks are cached in PostgreSQL by SHA-256 hash. Each question is embedded, searched and answered by Gemini from the two highest-ranked chunks.',
+      architecture:
+        'The app is a FastAPI factory with startup database initialization and two unauthenticated status routes (`GET /` and `HEAD /`). The query route depends on a Bearer-token check that compares against `API_TOKEN` in constant time and returns 503 when the server token is missing. A per-token sliding-window limiter runs before any download and returns 429 with `Retry-After` instead of sleeping. The downloader validates the URL and every redirect hop against an SSRF guard, caps the response at 25 MiB, and identifies the format from file bytes rather than the URL suffix or Content-Type. Indexes are stored with `faiss.serialize_index` and chunk text as JSONB; pickle payloads are rejected. CrossEncoder reranking is optional and falls back to FAISS order when the package is absent or fails to load.',
+      dataFlow:
+        'Document workflow: the client sends a URL and questions → FastAPI checks the Bearer token, request schema and rate limit → the downloader validates the URL, follows up to 5 redirects with re-validation, streams the file to a random temp name and checks magic bytes → SHA-256 hashes the file → PostgreSQL is queried by hash. On a miss, the parser extracts text (pdfplumber, mammoth or stdlib email), the chunker creates sentence-aware chunks of about 250 words with one-sentence overlap, Gemini embeds chunks concurrently (`models/embedding-001` by default), and FAISS builds an `IndexFlatL2` that is saved to PostgreSQL as native bytes along with the JSONB chunk list. Retrieval: each question is embedded, FAISS returns the top 5 candidates, invalid indices are discarded, optional reranking keeps at most 3 chunks, and the first 2 chunks are inserted into a prompt answered by Gemini (`gemini-2.5-flash` by default). Questions run concurrently through `asyncio.gather`, and the response is `{"answers": [...]}`.',
+      decisions: [
+        { title: 'Cache by content hash', body: 'The SHA-256 of the downloaded bytes is the primary key, so the same document at a different URL reuses the stored index and chunks. The trade-off is that the file is always downloaded before the cache can be checked.' },
+        { title: 'FAISS-native bytes + JSONB', body: 'Indexes use `faiss.serialize_index` instead of pickle, so tampered database rows cannot trigger arbitrary code execution during deserialization. Legacy pickle rows are detected and rejected with a re-ingest error rather than unpickled.' },
+        { title: 'Guard every download hop', body: 'The URL guard rejects non-HTTP schemes, embedded credentials, non-public resolved IPs and hosts outside an optional allowlist. Redirects are followed manually and re-validated, and magic-byte checks reject HTML or renamed files disguised as documents.' },
+        { title: 'Fail closed on auth and config', body: 'A missing server token returns 503, a wrong token returns 401, and a missing Gemini key returns 503. The rate limiter keys buckets by a SHA-256 fingerprint of the normalized token, so header casing or whitespace variants cannot multiply the limit.' },
+      ],
+      challenges: [
+        { title: 'Safe persistence of vector indexes', body: 'Replacing pickle with FAISS-native serialization meant rejecting old rows explicitly and mapping malformed payloads to a re-ingest response instead of an unhandled deserialization error.' },
+        { title: 'Retrieval without a local model stack', body: 'Gemini embeddings and FAISS avoid shipping a PyTorch model in the default install. Reranking is optional; when absent, the first three FAISS results are kept and the top two enter the prompt.' },
+        { title: 'Bounding untrusted input', body: 'The API limits URLs to 4096 characters, documents to 25 MiB, and questions to 50 per request. The downloader removes partial files on failure and keeps signed query strings out of client-facing errors.' },
+      ],
+      testing:
+        '179 pytest tests passed locally on Python 3.11.9 with PostgreSQL 18 (173 passed and 6 PostgreSQL tests skipped without `TEST_DATABASE_URL`). The suite covers URL/IP rules, redirect and size limits, magic-byte checks, FAISS serialization round-trips, legacy pickle rejection, real PostgreSQL index/chunk persistence, auth, rate limiting, route cache-hit/miss paths, FAISS result selection and prompt helpers. External HTTP and Gemini SDK calls are mocked. GitHub Actions CI passed on `main` with a PostgreSQL 16 service. Live Gemini calls, real remote downloads, real-world PDF/DOCX parsing, CrossEncoder reranking and any deployed instance are not verified.',
+      limitations: [
+        'The rate limiter is in-process and resets on restart; it does not coordinate across workers or instances.',
+        'No OCR: scanned or image-only PDFs yield no extractable text and return 422.',
+        'Answers are plain strings with no citations; after optional reranking, only the top two chunks are placed in the prompt.',
+        'Live Gemini calls, real remote documents, real-world PDF/DOCX extraction, the optional CrossEncoder reranker and any deployment are not verified by the automated suite.',
+        'The document is always downloaded before the cache lookup, and query embeddings use the same `retrieval_document` task type as document chunks; no retrieval-quality benchmark is included.',
+        'Database failures and non-configuration Gemini errors surface as server errors, and downloaded files and parsed-text caches are not cleaned automatically.',
+      ],
+    },
+  },
+  {
     slug: 'signaldesk',
     title: 'SignalDesk',
     tagline: 'Research operations console for sources, findings and structured briefs.',
@@ -84,7 +157,7 @@ export const projects: Project[] = [
         { from: 'sim', to: 'api' },
       ],
     },
-    featured: 1,
+    featured: 2,
     case: {
       motivation:
         'I wanted one place that behaves like a real operations product: sources come in, findings get triaged, and briefs are produced. The goal was to practise the full loop — typed API, relational model, and a test suite that runs against a real database.',
@@ -149,7 +222,7 @@ export const projects: Project[] = [
         { from: 'retr', to: 'gen', label: 'top-k' },
       ],
     },
-    featured: 2,
+    featured: 4,
     case: {
       motivation:
         'Policy and compliance documents are the kind of corpus where a wrong answer is expensive. I built this to practise the retrieval half of RAG properly — chunking, hybrid search, and the security surface that comes with ingesting arbitrary files and URLs.',
@@ -165,15 +238,15 @@ export const projects: Project[] = [
         { title: 'Defence on ingest', body: 'Because the API accepts URLs and files, the guard and filename sanitiser sit before any storage or retrieval, not after.' },
       ],
       challenges: [
-        { title: 'SSRF without breaking real URLs', body: 'Blocking private ranges had to still allow public internet hosts, including validating each redirect hop rather than only the first URL.' },
-        { title: 'Keeping tests fast', body: 'The full model stack is heavy, so CI runs mocked security and API tests while the heavy path stays documented as local/GPU only.' },
+        { title: 'SSRF without breaking real URLs', body: 'Blocking private ranges had to still allow public internet hosts, validating each redirect hop and disabling remote URL downloads by default unless an allowlist or explicit opt-in is configured.' },
+        { title: 'Keeping tests fast', body: 'The full model stack is heavy, so CI runs mocked security and API tests while the heavy path stays documented as unverified without a GPU environment.' },
       ],
       testing:
-        'Mocked pytest covers the SSRF guard, upload sanitisation and API contracts; the frontend build runs in CI. The model/GPU answer path is verified locally only.',
+        '81 pytest tests passed in the project verification environment with the ML stack stubbed and network/model calls mocked (security, API endpoints, and retriever scoring). The repository CI runs those tests and builds the React frontend; the GPU/Mistral answer path and real model downloads were not executed there.',
       limitations: [
-        'The Mistral/GPU answer-generation path is unverified in CI (no GPU runner).',
+        'The Mistral/GPU answer-generation path, real model downloads and answer quality are unverified in the verification environment.',
         'There is no authentication or rate limiting; run on loopback or behind a proxy.',
-        'DNS rebinding between validation and connect remains a residual risk without egress filtering.',
+        'Remote URL downloads are disabled by default and require an allowlist or explicit opt-in; DNS rebinding between validation and connect remains a residual risk without egress filtering.',
       ],
     },
   },
@@ -213,7 +286,7 @@ export const projects: Project[] = [
         { from: 'gate', to: 'mcp', label: 'approved' },
       ],
     },
-    featured: 3,
+    featured: 5,
     case: {
       motivation:
         'I wanted to understand agent safety first-hand: what actually stops a tool-using loop from doing damage? This project is an exercise in putting real bounds — step caps, timeouts, error handling and an approval gate — around a LangGraph + MCP agent.',
@@ -233,7 +306,7 @@ export const projects: Project[] = [
         { title: 'Testing safety', body: 'Approval, caps and error paths are covered with mocked tools so the safety logic is verified without a live model.' },
       ],
       testing:
-        'pytest with mocked MCP tools covers allow/deny decisions, fail-closed behaviour, step caps, timeouts and multi-call IDs. CI runs the suite and compile checks.',
+        '118 pytest tests passed in the project verification environment on Python 3.12 with the LLM, MCP and network boundaries replaced by fakes. The suite covers policy allow/deny decisions, fail-closed approval, step and time bounds, multi-call IDs, error paths and MCP adapter behaviour. CI passes on `main`; live Ollama generation, real MCP server connections and end-to-end task quality are not verified.',
       limitations: [
         'Live Ollama/MCP runs are unverified in CI (mocked tests only).',
         'The approval gate is not OS-level sandboxing; prompt injection from file/tool output remains a risk.',
@@ -276,7 +349,7 @@ export const projects: Project[] = [
         { from: 'filt', to: 'nli', label: 'top-k' },
       ],
     },
-    featured: 4,
+    featured: 7,
     case: {
       motivation:
         'This project is my NLP end-to-end: take a raw claim, gather real evidence, and produce a defensible verdict. It forced me to deal with retrieval quality, model selection, and the honesty problem of reporting metrics you cannot reproduce.',
@@ -296,7 +369,7 @@ export const projects: Project[] = [
         { title: 'Evidence relevance', body: 'Raw search results often miss the claim; the semantic filter materially changed verdict quality.' },
       ],
       testing:
-        'Mocked pytest covers pipeline fail-fast, filter behaviour and NLI plumbing; CI runs the suite. The trained-model inference path is verified locally.',
+        '58 pytest tests passed in Python 3.11 with network and ML calls mocked, covering retrieval, ranking, pipeline logic, evaluation metrics, semantic filtering, checkpoint refusal and model-loading plumbing. CI runs the mocked suite and byte-compiles sources. The trained checkpoint is not published, the Streamlit UI and full ML inference were not re-verified, and the reported FEVER metrics are not reproduced from this repository.',
       limitations: [
         'The fine-tuned checkpoint is not published, so reported FEVER metrics are not reproduced from this repository.',
         'Training data is Wikipedia-2017 (FEVER); the model is English-only and inherits that bias.',
@@ -305,19 +378,19 @@ export const projects: Project[] = [
   },
   {
     slug: 'multi-agent',
-    title: 'Multi-Agent Article Generator',
-    tagline: 'A LangGraph editorial workflow with manager, researcher, writer, reviewer and editor.',
+    title: 'Multi-Agent Research Workflow',
+    tagline: 'A LangGraph editorial workflow for researching, drafting, reviewing and revising an article.',
     problem:
-      'A single prompt cannot research, draft, critique and revise an article well. Splitting the work across specialised agents only helps if the orchestration — routing, iteration caps, and return paths — is correct.',
+      'A single prompt cannot research, draft, critique and revise an article well. Splitting the work across specialised agents only helps if the orchestration — routing, revision caps and return paths — is correct.',
     year: '2026',
-    role: 'Solo project — graph design, agent prompts, tool hardening.',
-    stack: ['Python', 'LangGraph', 'Ollama', 'Serper', 'Streamlit'],
+    role: 'Solo project — graph design, agent prompts, tool safety, tests.',
+    stack: ['Python', 'LangGraph', 'LangChain', 'Ollama', 'Serper', 'BeautifulSoup'],
     capabilities: [
-      'Five specialised agents with distinct prompts and responsibilities',
-      'Revision cap read from config and enforced by the router',
-      'Reviewer -> manager return edge so reviews loop back instead of dead-ending',
-      'Tool timeouts and error isolation for search/page fetch',
-      'Mocked tests and CI',
+      'Five roles: manager, researcher, writer, reviewer and editor',
+      'Reviewer runs after every editor pass; the revision cap is read from config',
+      'Router terminates repeated reviewer, writer or researcher loops instead of hitting recursion limits',
+      'Guarded page fetch with public-IP checks on every redirect, a size cap and a deadline',
+      'Mocked tests and CI (Ollama and Serper calls are faked)',
     ],
     github: 'https://github.com/Gautamo1/multi-agent',
     demo: null,
@@ -326,43 +399,46 @@ export const projects: Project[] = [
     diagram: {
       nodes: [
         { id: 'mgr', label: 'Manager', sub: 'plan + route', kind: 'api', col: 0, row: 0 },
-        { id: 'res', label: 'Researcher', sub: 'Serper search', kind: 'tool', col: 1, row: 0 },
+        { id: 'res', label: 'Researcher', sub: 'Serper + page fetch', kind: 'tool', col: 1, row: 0 },
         { id: 'wr', label: 'Writer', sub: 'draft', kind: 'model', col: 2, row: 0 },
-        { id: 'ed', label: 'Editor', sub: 'polish', kind: 'model', col: 3, row: 0 },
-        { id: 'rev', label: 'Reviewer', sub: 'critique', kind: 'model', col: 4, row: 0 },
+        { id: 'rev', label: 'Reviewer', sub: 'good / poor', kind: 'model', col: 3, row: 0 },
+        { id: 'ed', label: 'Editor', sub: 'revise if poor', kind: 'model', col: 4, row: 0 },
       ],
       edges: [
-        { from: 'mgr', to: 'res' },
-        { from: 'res', to: 'wr' },
-        { from: 'wr', to: 'ed' },
-        { from: 'ed', to: 'rev' },
-        { from: 'rev', to: 'mgr', label: 'revise (capped)', back: true },
+        { from: 'mgr', to: 'res', label: 'research' },
+        { from: 'res', to: 'wr', label: 'notes' },
+        { from: 'wr', to: 'rev', label: 'draft' },
+        { from: 'rev', to: 'ed', label: 'if poor' },
+        { from: 'ed', to: 'mgr', label: 'revise (capped)', back: true },
       ],
     },
-    featured: 5,
+    featured: 3,
     case: {
       motivation:
-        'Multi-agent demos usually break on orchestration, not on the agents. I built this to learn where LangGraph workflows actually fail: missing return edges, hardcoded iteration caps, and tools without timeouts.',
+        'Multi-agent demos often break on orchestration, not on the agents. I built this to understand where LangGraph workflows fail: missing return edges, hardcoded iteration caps, unguarded tools and ambiguous routing.',
       solution:
-        'A LangGraph graph where a manager plans and routes, a researcher gathers with web search, a writer drafts, an editor polishes, and a reviewer critiques. Reviews route back to the manager for a capped number of revisions.',
+        'A CLI runs a LangGraph workflow where a manager routes work between a researcher, writer, reviewer and editor. The researcher uses Serper web search and a guarded page-fetch tool, the writer drafts, the reviewer returns structured good/poor feedback, and the editor revises until the article is approved or the revision cap is reached.',
       architecture:
-        'State carries the article, research notes and a revision counter. The router reads the revision cap from config (not a hardcoded constant) and adds an explicit reviewer -> manager edge so a review cannot terminate the workflow early.',
+        'State carries the article, research notes, reviewer feedback and a revision counter. Every worker returns to the manager, which picks the next role. The deterministic router reads `MAX_REVISIONS` from config, forces a reviewer pass after every editor pass, and stops repeated reviewer, writer or researcher loops. The researcher and writer cannot overwrite existing research or a draft. Search and page-fetch calls have timeouts and error isolation; page fetches validate public IPs on every redirect, cap response size and enforce an overall deadline.',
       dataFlow:
-        'Manager decomposes the topic -> Researcher searches and summarises -> Writer drafts -> Editor polishes -> Reviewer critiques -> router increments revision counter and returns to Manager until the cap is reached, then finalises.',
+        'Topic → manager chooses the next role → researcher gathers facts with Serper search and guarded page fetches → writer drafts the article → reviewer returns quality and feedback → if poor, editor revises and increments the revision counter → reviewer runs again → manager ends the run when the review is good or the revision cap is reached. Every worker returns control to the manager.',
       decisions: [
-        { title: 'Config-driven cap', body: 'Reading MAX_REVISIONS from config means changing the constant actually changes behaviour, which a hardcoded counter did not.' },
-        { title: 'Explicit return edge', body: 'Adding reviewer -> manager removed a dead-end where a review silently ended the run.' },
-        { title: 'Tool hardening', body: 'Search and page-fetch calls have timeouts and error isolation so one bad fetch cannot crash the graph.' },
+        { title: 'Config-driven revision cap', body: '`MAX_REVISIONS` is read from config at runtime, so changing the environment value or setting actually changes the router behaviour and bounds the loop.' },
+        { title: 'Review after every edit', body: 'After the editor runs, the deterministic router always sends the draft to the reviewer. The model can choose the next role, but it cannot skip verification of a revision.' },
+        { title: 'Explicit reviewer return edge', body: 'Reviewer, writer, researcher and editor all route back to the manager, so a critique loops into another decision instead of dead-ending the workflow.' },
+        { title: 'Guarded research tools', body: '`fetch_page` rejects private, loopback, link-local and other non-public destinations on every hop, caps responses at 2 MiB and closes responses on all paths so one bad page cannot hang the graph.' },
       ],
       challenges: [
-        { title: 'Model config', body: 'An early version pointed Ollama at a Hugging Face URL; Ollama needs a pulled local model name, which I fixed and documented.' },
-        { title: 'Import hygiene', body: 'Top-level imports made the package fragile; switching to package-relative imports and a __main__ entry point made it runnable.' },
+        { title: 'Loop termination', body: 'Even with a revision cap, a model can keep choosing the same role. The router ends repeated reviewer, writer or researcher loops after a review instead of running into LangGraph recursion limits.' },
+        { title: 'Model configuration', body: 'Ollama expects a pulled local model name such as `qwen3:8b`; an earlier Hugging Face URL was invalid and is now rejected by config validation.' },
+        { title: 'Package imports', body: 'Switching to package-relative imports and a `python -m article_generator` entry point made the workflow runnable from the repository root rather than only from inside the package directory.' },
       ],
       testing:
-        'Mocked pytest covers the router, revision cap, return edge, agent prompts and tool error handling; CI runs the suite.',
+        '111 pytest tests passed locally on Python 3.12 with Ollama, HTTP, DNS and Serper calls replaced by fakes. The suite covers routing, the revision cap, forced reviewer passes, return edges, loop termination, agent prompts, config validation, guarded page fetches, tool errors and the CLI entry point. The CI workflow has passed on `main`. Live Ollama and Serper runs and generated article quality are not verified.',
       limitations: [
-        'Live Ollama/Serper runs are unverified in CI (mocked tests only).',
-        'The page-fetch tool has no SSRF/private-IP guard and is intended for trusted local CLI use.',
+        'Live Ollama and Serper runs and article quality are unverified in CI; the tests fake the model and network boundaries.',
+        'The workflow is CLI-only and in-memory: there is no persistence, resume or web UI.',
+        'Page-fetch validation still leaves a DNS-rebinding window between resolution and connection, and prompt injection from fetched pages is not mitigated.',
       ],
     },
   },
@@ -373,7 +449,7 @@ export const projects: Project[] = [
     problem:
       'A dealership needs inventory, restock and purchase flows with real access control. The interesting engineering problem here was auth: the original signup allowed anyone to register as an admin.',
     year: '2026',
-    role: 'Solo project — backend auth remediation, frontend, tests.',
+    role: 'Solo project — auth hardening, backend, frontend, tests.',
     stack: ['FastAPI', 'SQLAlchemy', 'SQLite', 'React', 'Vite', 'JWT', 'pytest'],
     capabilities: [
       'Public registration always creates a customer; admins are provisioned by an operator CLI',
@@ -421,7 +497,7 @@ export const projects: Project[] = [
         { title: 'Proving the fix', body: 'Regression tests now assert that posting role=admin at signup still yields a customer, so the hole cannot silently return.' },
       ],
       testing:
-        'Backend pytest covers auth, roles and the provisioning CLI; the frontend suite covers login/register/admin-route behaviour. Both run in CI with lint and build.',
+        'The repository verification notes report 40 backend pytest tests (auth, roles, JWT parsing, malformed-token handling, provisioning CLI) and 34 frontend Vitest tests across 13 files, with frontend lint and production build passing. CI runs backend tests, frontend lint/tests/build and dependency audits. Live deployment and manual end-to-end browser flows were not re-verified for this portfolio update.',
       limitations: [
         'No login/register rate limiting or refresh-token rotation.',
         'SQLite single-file store; JWT is kept in localStorage, which has XSS implications.',
@@ -461,7 +537,7 @@ export const projects: Project[] = [
         { from: 'api', to: 'render' },
       ],
     },
-    featured: 7,
+    featured: 8,
     case: {
       motivation:
         'ElectroHub is my "boring but correct" full-stack app: a complete React + Express + PostgreSQL product. I used it to practise the security checklist that most deployed APIs actually need — CORS, proxy trust, CSP and database TLS.',
@@ -481,7 +557,7 @@ export const projects: Project[] = [
         { title: 'Tests against a real DB', body: 'Integration tests run against a PostgreSQL service in CI to exercise the SQL paths, not just mocks.' },
       ],
       testing:
-        'Server unit tests plus PostgreSQL integration tests and a client build run in CI; dependency audits are part of the pipeline.',
+        'Repository verification notes report 12 server unit tests and 29 server tests with real PostgreSQL, plus a passing production client build and headless Chrome smoke check of the home and device pages. CI runs unit and PostgreSQL integration tests, client build and dependency audits. The live Render deployment was not verified.',
       limitations: [
         'The contact endpoint has no rate limiting or CAPTCHA.',
         'There are no user accounts; the live Render deployment path is unverified.',

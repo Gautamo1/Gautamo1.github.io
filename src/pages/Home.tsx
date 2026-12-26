@@ -93,7 +93,7 @@ export function Home() {
           <SectionHeading
             index="01"
             title="Selected work"
-            lede="Seven projects, each with a case study covering architecture, technical decisions, testing and honest limits."
+            lede="Eight projects, each with a case study covering architecture, technical decisions, testing and honest limits."
           />
         </div>
 

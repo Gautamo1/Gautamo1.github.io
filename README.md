@@ -80,7 +80,7 @@ by accident.
 - Dark warm-charcoal palette, one restrained amber accent, Space Grotesk / Inter / JetBrains Mono (self-hosted).
 - Asymmetric hero and bento-free project grid; hairline borders and a subtle grid texture instead of cards-in-cards.
 - `prefers-reduced-motion` disables all reveals and transitions.
-- Every case study states what is verified and what is not (mocked tests, unverified GPU paths, unpublished checkpoints).
+- Every case study states what is verified and what is not (mocked tests, unverified GPU paths, unpublished checkpoints). HackRx6.0 is the flagship case study: it uses an SVG architecture diagram instead of a fabricated screenshot, and its testing section reflects the 179-test local run plus the CI result.
 
 ## Deployment
 

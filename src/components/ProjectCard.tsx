@@ -34,10 +34,10 @@ export function ProjectCard({ project, index, variant = 'card' }: Props) {
   if (variant === 'feature') {
     return (
       <article className="group grid gap-8 md:grid-cols-12 md:gap-10">
-        <div className="md:col-span-7">
+        <div className="min-w-0 md:col-span-7">
           <Visual project={project} />
         </div>
-        <div className="flex flex-col md:col-span-5">
+        <div className="flex min-w-0 flex-col md:col-span-5">
           <div className="flex items-center gap-3">
             <span className="font-mono text-xs text-accent">{num}</span>
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">{project.year}</span>

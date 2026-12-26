@@ -12,6 +12,7 @@ const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scree
 const ROUTES = [
   { path: '/', name: 'home' },
   { path: '/#/projects', name: 'projects' },
+  { path: '/#/projects/hackrx6', name: 'case-hackrx' },
   { path: '/#/projects/signaldesk', name: 'case-signaldesk' },
   { path: '/#/projects/rag-pipeline', name: 'case-rag' },
   { path: '/#/projects/autonomous-software-agent', name: 'case-agent' },
@@ -102,11 +103,13 @@ for (const route of ROUTES) {
       ? { prefix: 'desktop', full: true }
       : route.name === 'projects'
         ? { prefix: 'desktop', full: true }
-        : route.name === 'case-signaldesk'
-          ? { prefix: 'desktop', full: true }
-          : route.name === 'case-rag'
-            ? { prefix: 'desktop', full: false }
-            : undefined
+        : route.name === 'case-hackrx'
+          ? { prefix: 'desktop', full: false }
+          : route.name === 'case-signaldesk'
+            ? { prefix: 'desktop', full: true }
+            : route.name === 'case-rag'
+              ? { prefix: 'desktop', full: false }
+              : undefined
   await checkRoute({ width: 1440, height: 900, deviceScaleFactor: 1 }, route, shot)
 }
 

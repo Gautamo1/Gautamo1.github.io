@@ -41,10 +41,21 @@ describe('app routing and content', () => {
     expect(screen.getByRole('img', { name: /Architecture diagram: SignalDesk/ })).toBeInTheDocument()
   })
 
-  it('lists all seven projects on the projects page', () => {
+  it('deep-links to the HackRx6.0 case study with a diagram and project navigation', () => {
+    renderAt('#/projects/hackrx6')
+    expect(screen.getByRole('heading', { level: 1, name: 'HackRx6.0' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'System architecture' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Known limitations' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /Architecture diagram: HackRx6.0/ })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Project navigation' })
+    expect(within(nav).getByRole('link', { name: /ElectroHub/ })).toHaveAttribute('href', '#/projects/electrohub')
+    expect(within(nav).getByRole('link', { name: /SignalDesk/ })).toHaveAttribute('href', '#/projects/signaldesk')
+  })
+
+  it('lists all eight projects on the projects page', () => {
     renderAt('#/projects')
     const links = screen.getAllByRole('link', { name: /Case study/ })
-    expect(links.length).toBe(7)
+    expect(links.length).toBe(8)
   })
 
   it('shows a not-found state for unknown routes', () => {

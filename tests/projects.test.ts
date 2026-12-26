@@ -7,9 +7,9 @@ describe('project data integrity', () => {
     expect(new Set(slugs).size).toBe(slugs.length)
   })
 
-  it('orders featured projects 1..7 without gaps', () => {
+  it('orders featured projects 1..8 without gaps', () => {
     const order = featuredProjects.map((p) => p.featured)
-    expect(order).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(order).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
   })
 
   it('every project links to a real Gautamo1 repository', () => {
@@ -59,6 +59,7 @@ describe('project data integrity', () => {
   })
 
   it('resolves projects by slug', () => {
+    expect(getProject('hackrx6')?.title).toBe('HackRx6.0')
     expect(getProject('signaldesk')?.title).toBe('SignalDesk')
     expect(getProject('does-not-exist')).toBeUndefined()
   })

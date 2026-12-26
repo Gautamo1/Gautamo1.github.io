@@ -10,7 +10,7 @@ export interface SkillGroup {
 export const skillGroups: SkillGroup[] = [
   {
     title: 'AI & ML',
-    items: ['LangGraph', 'LangChain', 'RAG', 'Transformers', 'NLP', 'FAISS', 'embeddings', 'Ollama', 'MCP', 'sentence-transformers', 'BM25'],
+    items: ['LangGraph', 'LangChain', 'RAG', 'Gemini API', 'Transformers', 'NLP', 'FAISS', 'embeddings', 'Ollama', 'MCP', 'sentence-transformers', 'BM25'],
   },
   {
     title: 'Backend',
