@@ -74,7 +74,8 @@ All numbers below are actual output from the local run on 26 December 2026 (Wind
 | Unit/integration tests | `npm test` | PASS — **13/13** (7 data-integrity, 6 routing/content) |
 | Production build | `vite build` | PASS — JS 462.27 kB raw / **147.59 kB gzip**, CSS 25.01 kB / 5.60 kB gzip |
 | Lighthouse (local preview) | `lighthouse` CLI, mobile and desktop presets | Mobile 97 / 100 / 100 / 100; Desktop 100 / 100 / 100 / 100 (Performance / Accessibility / Best Practices / SEO) |
-| Browser smoke | `node scripts/smoke.mjs` against local preview | **SMOKE OK** — 47/47 PASS |
+| Browser smoke | `node scripts/smoke.mjs` against local preview and `BASE_URL=https://gautamo1.github.io` | **SMOKE OK** on both — 47/47 PASS each |
+| Production dependency audit | `npm audit --omit=dev` | 0 vulnerabilities; the full audit lists 5 dev-only advisories in the vitest/jsdom toolchain |
 
 Smoke coverage: 13 routes (home, projects, eight case studies, about, contact, 404) at 1440×900, 768×1024 and 360×740 — 39 route checks plus 8 asset checks. Every route rendered one `<h1>`, with zero console errors, page errors, failed requests, HTTP ≥ 400 responses and zero horizontal overflow.
 
@@ -86,7 +87,14 @@ Raw Lighthouse JSON for this run is in `reports/lighthouse-mobile.json` and `rep
 
 The repository deploys with `.github/workflows/deploy.yml`: pushes to `main` run lint, typecheck, tests and build, then deploy `dist/` via `actions/deploy-pages`. The Pages source is the GitHub Actions workflow (not a legacy branch build).
 
-A previous deployment in December 2026 (`f1d0bbc`, run `51534438087`) established that setup. The HackRx6.0 and project-order update is committed and pushed normally; live deployment and smoke results for this update are recorded in the handover verification notes outside this repository.
+A previous deployment in December 2026 (`f1d0bbc`, run `51534438087`) established that setup.
+
+For the HackRx6.0 and project-order update:
+
+- Commit `67ef30f` was pushed to `main`; the **Deploy portfolio to GitHub Pages** run `51901942514` completed successfully (build, smoke-test gate and deploy jobs all passed).
+- The live site at `https://gautamo1.github.io/` returned `200` and served the new bundle `assets/index-BO9bf9fW.js` and stylesheet `assets/index-CHwko0Q0.css`.
+- Live headless Chrome smoke passed **47/47** checks: all 13 routes at desktop, tablet and mobile widths, plus the eight static assets. (The live run refreshed the desktop home screenshot in `screenshots/`.)
+- GitHub shows a non-failing annotation that several workflow actions target Node.js 20 and are being run on Node.js 24; action versions were not changed in this update.
 
 ## 7. Known limitations
 
@@ -96,6 +104,7 @@ A previous deployment in December 2026 (`f1d0bbc`, run `51534438087`) establishe
 4. **Mobile Lighthouse performance 97.** Residual unused JavaScript and image-delivery headroom remain; accessibility, best practices and SEO score 100.
 5. **Resume privacy.** The published resume PDF contains phone and university email by design; the website itself shows only email, GitHub and LinkedIn.
 6. **SEO depth.** As a hash-routed SPA, only the root URL is separately indexable; project case studies are not standalone documents.
+7. **Dev-only dependency advisories.** Full `npm audit` reports 5 advisories in the Vitest/jsdom test toolchain; production dependencies (`--omit=dev`) report 0. Dependency upgrades were outside this content update.
 
 ## 8. Adding future projects
 
